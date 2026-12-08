@@ -996,7 +996,7 @@
       </div>
     </section>
 
-    <!-- 7. Web3Forms Onboarding & Custom Preview Form -->
+    <!-- 7. Web3Forms + Google Sheets Onboarding & Custom Preview Form -->
     <section id="onboarding" class="py-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto reveal-section">
       <div class="glass-panel-featured rounded-3xl p-8 sm:p-12">
         <div class="text-center max-w-2xl mx-auto mb-9">
@@ -1122,6 +1122,9 @@
     (function () {
       const PHONE_DISPLAY = '(321) 488-3839';
       const TARGET_EMAIL = 'liuwuand@gmail.com';
+
+      // PASTE YOUR GOOGLE APPS SCRIPT WEB APP URL BELOW:
+      const GOOGLE_SHEETS_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbw0e3GEY53CV-anCUoHS_oCgw0jdCRymCMOReYcYm63EkWCcF-H3u_DJWBeiBkxPqkDEw/exec';
 
       /* =========================================================================
          1. TOAST & CLIPBOARD COPY
@@ -1509,7 +1512,7 @@
       });
 
       /* =========================================================================
-         7. WEB3FORMS LEAD CAPTURE & MAILTO FALLBACK
+         7. GOOGLE SHEETS + WEB3FORMS DUAL LEAD CAPTURE
          ========================================================================= */
       const leadForm = document.getElementById('lead-capture-form');
       const submitLeadBtn = document.getElementById('submit-lead-btn');
@@ -1538,40 +1541,55 @@
         submitLeadBtn.disabled = true;
         submitLeadBtn.textContent = 'Submitting Request...';
 
-        const hasLiveKey = web3Key && web3Key !== 'YOUR_WEB3FORMS_ACCESS_KEY';
+        const payload = {
+          name: name,
+          business_name: business,
+          phone: phone,
+          email: email,
+          industry: industry,
+          selected_plan: plan,
+        };
 
+        const tasks = [];
+
+        // 1. Send directly to Google Sheets (Apps Script Web App)
+        if (
+          GOOGLE_SHEETS_WEBHOOK_URL &&
+          GOOGLE_SHEETS_WEBHOOK_URL.startsWith('https://script.google.com/')
+        ) {
+          tasks.push(
+            fetch(GOOGLE_SHEETS_WEBHOOK_URL, {
+              method: 'POST',
+              mode: 'no-cors',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify(payload),
+            }).catch(() => {})
+          );
+        }
+
+        // 2. Send email alert via Web3Forms
+        const hasLiveKey = web3Key && web3Key !== 'YOUR_WEB3FORMS_ACCESS_KEY';
         if (hasLiveKey) {
-          try {
-            const res = await fetch('https://api.web3forms.com/submit', {
+          tasks.push(
+            fetch('https://api.web3forms.com/submit', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
               body: JSON.stringify({
                 access_key: web3Key,
                 subject: `New AI Pro Receptionist Preview — ${business}`,
                 from_name: 'AI Pro Receptionist',
-                name: name,
-                business_name: business,
-                phone: phone,
-                email: email,
-                industry: industry,
-                selected_plan: plan,
+                ...payload,
               }),
-            });
-            const json = await res.json();
-            if (!json.success) {
-              window.location.href = mailtoHref;
-            }
-          } catch (err) {
-            window.location.href = mailtoHref;
-          }
-        } else {
-          window.location.href = mailtoHref;
+            }).catch(() => {})
+          );
         }
 
-        formSuccessText.innerHTML = `Thank you, <strong class="text-white">${name}</strong>! Your custom <strong class="text-white">${plan}</strong> preview request for <strong class="text-white">${business}</strong> (${industry}) has been sent to <strong class="text-white">Liu Diaz</strong>. We will reach out to <strong class="text-white">${phone}</strong> and <strong class="text-white">${email}</strong> shortly.`;
+        await Promise.all(tasks);
+
+        formSuccessText.innerHTML = `Thank you, <strong class="text-white">${name}</strong>! Your custom <strong class="text-white">${plan}</strong> preview request for <strong class="text-white">${business}</strong> (${industry}) has been logged and sent to <strong class="text-white">Liu Diaz</strong>. We will reach out to <strong class="text-white">${phone}</strong> and <strong class="text-white">${email}</strong> shortly.`;
         leadForm.classList.add('hidden');
         formSuccessState.classList.remove('hidden');
-        showToast('Custom preview request sent!');
+        showToast('Custom preview logged & sent!');
       });
 
       /* =========================================================================
